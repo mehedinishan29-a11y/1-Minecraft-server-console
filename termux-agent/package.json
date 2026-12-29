@@ -1,0 +1,8 @@
+{
+  "name": "nishu-termux-agent",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "scripts": { "start": "node agent.js" },
+  "dependencies": { "dotenv": "^18.0.10", "ws": "^8.23.4" }
+}
