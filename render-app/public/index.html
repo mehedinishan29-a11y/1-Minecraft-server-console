@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nishu Minecraft Panel</title>
+<style>
+:root{color-scheme:dark;--bg:#0a0d12;--card:#121923;--line:#263244;--muted:#91a0b5;--green:#35d07f;--red:#ff5d68}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 80% 0,#172536 0,transparent 38%),var(--bg);color:#eef4fc;font:15px system-ui, sans-serif}
+main{max-width:1050px;margin:auto;padding:24px 16px 50px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:22px}
+h1{font-size:22px;margin:0}h2{font-size:16px;margin:0 0 14px}.muted{color:var(--muted);font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.card{background:linear-gradient(145deg,#151e2a,#101720);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}
+.stat{font-size:25px;font-weight:750;margin-top:5px}.actions{display:flex;flex-wrap:wrap;gap:8px}
+button{border:0;border-radius:10px;padding:11px 15px;font-weight:700;color:#08120d;background:var(--green);cursor:pointer}
+button.secondary{background:#263447;color:#eef4fc}button.danger{background:var(--red);color:#23090b}button:disabled{opacity:.45;cursor:not-allowed}
+input{width:100%;background:#0b1119;border:1px solid var(--line);border-radius:10px;padding:12px;color:white;margin:7px 0 10px}
+#console{height:310px;overflow:auto;background:#070b10;border:1px solid #1c2b3a;border-radius:12px;padding:12px;font:12px/1.55 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:#b8e9c9}
+.row{display:flex;gap:8px}.row input{flex:1;min-width:0}.pill{border:1px solid var(--line);border-radius:30px;padding:6px 10px;font-size:12px}.online{color:var(--green)}.offline{color:var(--red)}
+#app{display:none}#login{max-width:390px;margin:12vh auto}.toggle{display:flex;align-items:center;gap:10px;margin:10px 0}
+@media(max-width:600px){.grid{grid-template-columns:1fr}.top{align-items:flex-start;flex-direction:column}}
+</style></head>
+<body><main>
+<section id="login" class="card"><h1>NISHU <span style="color:var(--green)">HOST</span></h1><p class="muted">Minecraft server control panel</p>
+<label for="password">Admin password</label><input id="password" type="password" placeholder="Enter panel password">
+<button id="loginBtn">Log in</button><p id="loginError" class="muted"></p></section>
+<section id="app">
+<div class="top"><div><h1>NISHU <span style="color:var(--green)">HOST</span></h1><div class="muted">Minecraft control center</div></div><span id="connection" class="pill offline">Agent offline</span></div>
+<div class="grid">
+<div class="card"><div class="muted">Minecraft status</div><div id="serverState" class="stat">Unknown</div></div>
+<div class="card"><div class="muted">Players online</div><div id="players" class="stat">0 / 0</div><div id="playerNames" class="muted"></div></div>
+</div>
+<div class="card"><h2>Power controls</h2><div class="actions">
+<button id="start">Start</button><button class="secondary" id="restart">Restart</button><button class="danger" id="stop">Stop</button></div><p class="muted">The phone and Termux agent must be online.</p></div>
+<div class="card"><h2>Live console</h2><div id="console">Waiting for connection…</div>
+<form id="commandForm" class="row"><input id="command" placeholder="Minecraft command, e.g. list" autocomplete="off"><button>Send</button></form></div>
+<div class="card"><h2>Server settings</h2><label class="toggle"><input id="cracked" type="checkbox" style="width:auto;margin:0"> Enable offline / cracked mode</label><p class="muted">Offline mode weakens account identity checks. Keep the whitelist enabled and only invite trusted players.</p></div>
+<div class="card"><h2>Whitelist</h2><form id="whiteForm" class="row"><input id="playerName" placeholder="Minecraft username"><button>Add</button></form><button id="removePlayer" class="secondary">Remove entered player</button></div>
+</section></main>
+<script>
+let token='', socket=null;
+const $=id=>document.getElementById(id);
+function addLog(line){const box=$('console');box.textContent+=(box.textContent?'\\n':'')+line;box.scrollTop=box.scrollHeight;while(box.textContent.split('\\n').length>180)box.textContent=box.textContent.split('\\n').slice(-180).join('\\n')}
+async function api(path,body){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw Error(d.error||'Request failed');return d}
+function connect(){const scheme=location.protocol==='https:'?'wss:':'ws:';socket=new WebSocket(`${scheme}//${location.host}/panel?token=${encodeURIComponent(token)}`);
+socket.onopen=()=>addLog('[panel] Live connection established');
+socket.onclose=()=>{ $('connection').textContent='Panel reconnecting';setTimeout(connect,3000)};
+socket.onmessage=e=>{const m=JSON.parse(e.data);if(m.type==='log')addLog(m.line);if(m.type==='notice')addLog('[notice] '+m.message);if(m.type==='status')paint(m)};
+}
+function paint(m){$('connection').textContent=m.agentOnline?'Termux connected':'Agent offline';$('connection').className='pill '+(m.agentOnline?'online':'offline');$('serverState').textContent=m.serverState||'Unknown';$('players').textContent=`${m.players?.online||0} / ${m.players?.max||0}`;$('playerNames').textContent=(m.players?.names||[]).join(', ')}
+$('loginBtn').onclick=async()=>{try{const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:$('password').value})});const d=await r.json();if(!r.ok)throw Error(d.error);token=d.token;$('login').style.display='none';$('app').style.display='block';connect();const s=await fetch('/api/status',{headers:{Authorization:'Bearer '+token}});const state=await s.json();paint(state);(state.logs||[]).forEach(addLog)}catch(e){$('loginError').textContent=e.message}};
+$('password').addEventListener('keydown',e=>{if(e.key==='Enter')$('loginBtn').click()});
+for(const action of ['start','stop','restart'])$(action).onclick=async()=>{try{await api('/api/action',{action});addLog('[panel] '+action+' requested')}catch(e){addLog('[error] '+e.message)}};
+$('commandForm').onsubmit=async e=>{e.preventDefault();const command=$('command').value.trim();if(!command)return;try{await api('/api/command',{command});addLog('> '+command);$('command').value=''}catch(err){addLog('[error] '+err.message)}};
+$('cracked').onchange=async()=>{try{await api('/api/cracked',{enabled:$('cracked').checked});addLog('[panel] Offline mode setting sent.')}catch(e){addLog('[error] '+e.message);$('cracked').checked=!$('cracked').checked}};
+$('whiteForm').onsubmit=async e=>{e.preventDefault();try{await api('/api/whitelist',{action:'add',name:$('playerName').value});addLog('[panel] Whitelist add requested')}catch(err){addLog('[error] '+err.message)}};
+$('removePlayer').onclick=async()=>{try{await api('/api/whitelist',{action:'remove',name:$('playerName').value});addLog('[panel] Whitelist removal requested')}catch(err){addLog('[error] '+err.message)}};
+</script></body></html>
